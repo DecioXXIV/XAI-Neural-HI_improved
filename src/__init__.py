@@ -1,0 +1,1 @@
+CLASSIFIERS = ["ResNet18", "SwinTiny", "SwinSmall"]
