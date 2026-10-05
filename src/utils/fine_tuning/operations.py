@@ -12,10 +12,9 @@ from src.utils.models.model_utils import load_trained_model, load_last_checkpoin
 
 logger = Logger(__name__)
 
-def create_experiment_ft_dir(experiment_id: str) -> str:
+def get_experiment_ft_dir(experiment_id: str) -> str:
     experiment_ft_dir = os.path.join(EXPERIMENTS_ROOT, experiment_id, "fine_tuning")
     os.makedirs(experiment_ft_dir, exist_ok=True)
-    
     return experiment_ft_dir
 
 def create_dataset(experiment_ft_dir: str, experiment_metadata: Dict[str, Any], ft_metadata: Dict[str, Any]):    
@@ -67,7 +66,6 @@ def load_model(experiment_ft_dir: str, experiment_metadata: Dict[str, Any], ft_m
 
     model = load_model_to_train(model_name, classes, ft_mode, ch_layers, device)
     return model, None
-    
 
 def get_dataloader(experiment_ft_dir: str, phase: str, model_input_size: int, mean_: List[float], std_: List[float],
                    experiment_metadata: Dict[str, Any], ft_metadata: Dict[str, Any], device: str, epoch: int = 1, *,

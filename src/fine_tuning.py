@@ -4,7 +4,7 @@ from cli.arg_parsers import get_fine_tuning_args
 from src.utils.logger import Logger
 from src.utils.metadata.operations import get_experiment_metadata, check_fine_tuning_metadata_exists, get_fine_tuning_metadata, inizialize_fine_tuning_metadata
 from src.utils.models.model_utils import setup_device, train_model, test_model
-from src.utils.fine_tuning.operations import create_experiment_ft_dir, create_dataset, compute_train_rgb_mean_std, set_random_seed, load_model, get_dataloader, remove_subdirectories
+from src.utils.fine_tuning.operations import get_experiment_ft_dir, create_dataset, compute_train_rgb_mean_std, set_random_seed, load_model, get_dataloader, remove_subdirectories
 
 logger = Logger(__name__)
 os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
@@ -21,7 +21,7 @@ if __name__ == "__main__":
     else:
         FT_METADATA = inizialize_fine_tuning_metadata(EXPERIMENT_ID, METRIC, CH_LAYERS, CROP_SIZE, BATCH_SIZE, OPTIMIZER, LR, LR_SCHEDULER, LR_FINAL_DECAY_RATIO, WEIGHT_DECAY, LABEL_SMOOTHING, EARLY_STOPPING, ES_PATIENCE, TRAIN_REPLICAS, RANDOM_SEED, EPOCHS, TRAIN_TRANSFORMS, FT_MODE)
     
-    EXPERIMENT_FT_DIR = create_experiment_ft_dir(EXPERIMENT_ID)
+    EXPERIMENT_FT_DIR = get_experiment_ft_dir(EXPERIMENT_ID)
     DEVICE = setup_device()
     
     logger.info(f"*** Experiment: {EXPERIMENT_ID} -> START OF FINE TUNING-PROCESS ***\n")
@@ -56,7 +56,7 @@ if __name__ == "__main__":
         logger.info(f"PHASE 3 -> MODEL TESTING")
         
         model, _ = load_model(EXPERIMENT_FT_DIR, EXPERIMENT_METADATA, FT_METADATA, DEVICE)
-        test_dl = get_dataloader(EXPERIMENT_FT_DIR, "test", model.get_input_size(), mean_, std_, EXPERIMENT_METADATA, FT_METADATA, DEVICE)
+        test_dl = get_dataloader(EXPERIMENT_FT_DIR, "test", model.get_input_size(), mean_, std_, EXPERIMENT_METADATA, FT_METADATA, DEVICE, num_workers=4)
         test_model(EXPERIMENT_ID, EXPERIMENT_FT_DIR, model, test_dl, EXPERIMENT_METADATA, FT_METADATA, DEVICE)
         
         logger.info("Model testing completed successfully!\n")
