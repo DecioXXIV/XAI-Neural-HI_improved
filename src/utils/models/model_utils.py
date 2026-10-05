@@ -1,4 +1,4 @@
-import os, tempfile, torch
+import os, tempfile, gc, torch
 from datetime import datetime
 from typing import List, Dict, Any, Tuple
 
@@ -32,6 +32,14 @@ def setup_device() -> str:
     except RuntimeError as e:
         logger.warning(f"CUDA was reported available but failed to initialize: {e}. Using CPU.")
         return "cpu"
+
+def cleanup_memory(device: str | torch.device) -> None:
+    """Collect released objects and return unused CUDA allocations to the runtime."""
+    gc.collect()
+    device = torch.device(device)
+    if device.type == "cuda" and torch.cuda.is_available():
+        torch.cuda.synchronize(device)
+        torch.cuda.empty_cache()
 
 def load_trained_model(model_name: str, classes: List[str], ft_mode: str, ch_layers: str, checkpoint_path: str, device: str) -> torch.nn.Module:
     model, _ = _load_model_from_checkpoint(model_name, classes, ft_mode, ch_layers, checkpoint_path, device)

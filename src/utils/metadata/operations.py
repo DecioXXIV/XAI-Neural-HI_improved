@@ -1,13 +1,19 @@
-import os
+import os, tempfile
+from datetime import datetime
 import numpy as np
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Tuple
 
+from src import SQ_PATCHES_BASE_DIMS
 from src.utils.constants import METADATA_ROOT
+from src.utils.explain.square_patches_segments_handler import SquarePatchesSegmentsHandler
+from src.utils.explain.ink_based_segments_handler import InkBasedSegmentsHandler
 from src.utils.logger import Logger
 from src.utils.metadata.metadata_handler import MetadataHandler
 
 GENERAL_METADATA_FILENAME = "general-metadata.json"
 FINE_TUNING_METADATA_FILENAME = "ft-metadata.json"
+XAI_METADATA_FILENAME = "xai-metadata.json"
+XAI_INSTANCES_METADATA_FILENAME = "xai-instances-metadata.json"
 
 logger = Logger(__name__)
 
@@ -69,4 +75,57 @@ def inizialize_fine_tuning_metadata(experiment_id: str, metric: str, ch_layers: 
     ft_metadata_path = os.path.join(METADATA_ROOT, experiment_id, FINE_TUNING_METADATA_FILENAME)
     MetadataHandler(ft_metadata_path).save_metadata(ft_metadata)
     return ft_metadata
+
+### ############ ###
+### XAI METADATA ###
+### ############ ###
+def get_xai_metadata(experiment_id: str) -> Dict[str, Any]:
+    xai_metadata_path = os.path.join(METADATA_ROOT, experiment_id, XAI_METADATA_FILENAME)
+    return MetadataHandler(xai_metadata_path).load_metadata()
+
+def initialize_xai_entry(experiment_id: str, xai_metadata: Dict[str, Any], xai_algorithm: str, xai_details: str,
+                         subsample: str, labels: str, seg_type: str, patch_dim: int, aggressiveness: int,
+                         grouping_method: str, num_samples: int, kernel_width: float, alpha: float,
+                         batch_size: int, random_seed: int | None) -> Tuple[Dict[str, Any], str]:
     
+    if xai_algorithm not in xai_metadata: xai_metadata[xai_algorithm] = {}
+    
+    xai_entry = ""
+    if seg_type == "sq_patches": xai_entry = f"sq_patches{patch_dim}x{patch_dim}"
+    elif seg_type == "ink_based": xai_entry = f"ink_based-{grouping_method}-cuts{aggressiveness}-alpha{alpha}"
+        
+    if xai_algorithm in ("Lime", "GLimeBinomial"): xai_entry += f"-kw{kernel_width}-ns{num_samples}-rs{random_seed}"
+    xai_entry += f"-{subsample}-{labels}-{xai_details}"
+    
+    if xai_entry not in xai_metadata[xai_algorithm]:
+        hp_dict = {"seg_type": seg_type, "batch_size": batch_size, "subsample": subsample, "labels": labels, "xai_details": xai_details}
+        if seg_type == "sq_patches": hp_dict["patch_dim"] = patch_dim
+        elif seg_type == "ink_based":
+            hp_dict.update({"aggressiveness": aggressiveness, "grouping_method": grouping_method, "alpha": alpha})
+            
+        if xai_algorithm in ("Lime", "GLimeBinomial"):
+            hp_dict.update({"kernel_width": kernel_width, "num_samples": num_samples, "random_seed": random_seed})
+        
+        xai_metadata[xai_algorithm][xai_entry] = {"HYPERPARAMETERS": hp_dict}
+        
+    xai_metadata_path = os.path.join(METADATA_ROOT, experiment_id, XAI_METADATA_FILENAME)
+    MetadataHandler(xai_metadata_path).save_metadata(xai_metadata)
+    return xai_metadata, xai_entry
+
+def get_xai_instances_metadata(experiment_xai_dir: str) -> Dict[str, Any]:
+    xai_instances_metadata_path = os.path.join(experiment_xai_dir, XAI_INSTANCES_METADATA_FILENAME)
+    if os.path.exists(xai_instances_metadata_path):
+        return MetadataHandler(xai_instances_metadata_path).load_metadata()
+    else: return {"INSTANCES": {}}
+
+def record_explained_instance(experiment_xai_dir: str, xai_instances_metadata: Dict[str, Any], instance_name: str):
+    """Commit a completed page atomically before updating the in-memory progress."""
+    xai_instances_metadata_path = os.path.join(experiment_xai_dir, XAI_INSTANCES_METADATA_FILENAME)
+    xai_instances_metadata["INSTANCES"][instance_name] = datetime.now().isoformat()
+    MetadataHandler(xai_instances_metadata_path).save_metadata(xai_instances_metadata)
+
+def add_end_timestamp_to_xai_metadata(experiment_id: str, xai_metadata: Dict[str, Any], xai_algorithm: str, xai_entry: str):
+    """Atomically record completion of the selected XAI entry."""
+    xai_metadata_path = os.path.join(METADATA_ROOT, experiment_id, XAI_METADATA_FILENAME)
+    xai_metadata[xai_algorithm][xai_entry]["END_TIMESTAMP"] = datetime.now().isoformat()
+    MetadataHandler(xai_metadata_path).save_metadata(xai_metadata)

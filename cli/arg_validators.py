@@ -77,3 +77,58 @@ def validate_fine_tuning_args(args):
         raise ValueError("Reset the Fine-Tuning hyperparameters.")
     
     return experiment_id, metric, ch_layers, crop_size, batch_size, optimizer, lr, lr_scheduler, lr_final_decay_ratio, weight_decay, label_smoothing, early_stopping, es_patience, train_replicas, random_seed, epochs, train_transforms, ft_mode, keep_crops
+
+### ####### ###
+### EXPLAIN ###
+### ####### ###
+def validate_explain_args(args):
+    experiment_id = args.experiment_id
+    xai_algorithm, xai_details, subsample, labels, save_samples = args.xai_algorithm, args.xai_details, args.subsample, args.labels, args.save_samples
+    save_samples_info = args.save_samples_info
+    seg_type, patch_dim, aggressiveness, grouping_method, num_samples, kernel_width = args.seg_type, args.patch_dim, args.aggressiveness, args.grouping_method, args.num_samples, args.kernel_width
+    alpha = getattr(args, "alpha", 0.75)
+    batch_size, random_seed = args.batch_size, args.random_seed
+    
+    error_trigger, error_messages = False, []
+    
+    if batch_size < 0:
+        error_messages.append("'batch_size' must be a non-negative integer")
+        error_trigger = True
+    if random_seed is not None and not 0 <= random_seed < 2**32:
+        error_messages.append("'random_seed' must be an integer in [0, 2**32) or None")
+        error_trigger = True
+
+    if xai_algorithm in ("Lime", "GLimeBinomial"):
+        if num_samples <= 0:
+            error_messages.append("'num_samples' must be a positive integer for the selected XAI algorithm")
+            error_trigger = True
+        if kernel_width is not None and kernel_width <= 0:
+            error_messages.append("'kernel_width' must be a positive float for the selected XAI algorithm")
+            error_trigger = True
+    
+    if seg_type == "sq_patches":
+        if patch_dim is None:
+            error_messages.append("'patch_dim' must be specified when seg_type is 'sq_patches'")
+            error_trigger = True
+        elif patch_dim <= 0:
+            error_messages.append("'patch_dim' must be a positive integer")
+            error_trigger = True
+
+    elif seg_type == "ink_based":
+        if aggressiveness < 0:
+            error_messages.append("'aggressiveness' must be a non-negative integer")
+            error_trigger = True
+        if not 0 <= alpha <= 1:
+            error_messages.append("'alpha' must be a float in [0, 1]")
+            error_trigger = True
+    
+    if error_trigger:
+        for message in error_messages:
+            logger.error(message)
+        raise ValueError("Reset the Explain hyperparameters.")
+    
+    if xai_algorithm in ("Lime", "GLimeBinomial") and random_seed is None:
+        random_seed = int(np.random.randint(0, 2**32, dtype=np.uint32))
+        logger.warning(f"'random_seed' is 'None' for {xai_algorithm}. Randomized to {random_seed}")
+
+    return experiment_id, xai_algorithm, xai_details, subsample, labels, save_samples, save_samples_info, seg_type, patch_dim, aggressiveness, grouping_method, num_samples, kernel_width, alpha, batch_size, random_seed

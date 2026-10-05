@@ -53,21 +53,19 @@ class BaseClassifier(nn.Module, ABC):
             v2.Normalize(mean, std)
         ])
 
-    def batch_predict_function(self, inputs: List[Image.Image | np.ndarray], mean: List[float], std: List[float], device: str | torch.device,
-                               apply_softmax: bool = True, forward_fn: Callable[[torch.Tensor], torch.Tensor] | None = None) -> np.ndarray:
-        if len(inputs) == 0: raise ValueError("'inputs' must contain at least one image.")
-        transforms = self.build_inference_transforms(mean, std, self.get_input_size())
+    def prepare_inference_batch(self, inputs: List[Image.Image | np.ndarray], transforms: v2.Compose) -> torch.Tensor:
+        """Prepare a batch on the CPU using the supplied inference transforms."""
         images = []
         for image in inputs:
-            if isinstance(image, np.ndarray):
-                if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
-                    raise ValueError("NumPy inputs must be RGB uint8 arrays with shape (height, width, 3).")
-                image = Image.fromarray(image)
-            elif not isinstance(image, Image.Image):
-                raise TypeError("Inputs must be PIL images or RGB uint8 NumPy arrays.")
-            images.append(transforms(image.convert("RGB")))
-        batch = torch.stack(images, dim=0).to(device)
+            if isinstance(image, np.ndarray): image = Image.fromarray(image)
+            with image.convert("RGB") as rgb_image:
+                images.append(transforms(rgb_image))
+        return torch.stack(images, dim=0)
 
+    def predict_prepared_batch(self, batch: torch.Tensor, device: str | torch.device, apply_softmax: bool = True,
+                               forward_fn: Callable[[torch.Tensor], torch.Tensor] | None = None) -> np.ndarray:
+        """Move a prepared batch to the device and run inference."""
+        batch = batch.to(device)
         was_training = self.training
         try:
             self.eval()
@@ -78,6 +76,13 @@ class BaseClassifier(nn.Module, ABC):
                 return output.detach().cpu().numpy()
         finally:
             self.train(was_training)
+
+    def batch_predict_function(self, inputs: List[Image.Image | np.ndarray], mean: List[float], std: List[float], device: str | torch.device,
+                               apply_softmax: bool = True, forward_fn: Callable[[torch.Tensor], torch.Tensor] | None = None) -> np.ndarray:
+        """Prepare and predict a non-empty batch of PIL images or RGB uint8 arrays."""
+        transforms = self.build_inference_transforms(mean, std, self.get_input_size())
+        batch = self.prepare_inference_batch(inputs, transforms)
+        return self.predict_prepared_batch(batch, device, apply_softmax, forward_fn)
 
 class SwinBase(BaseClassifier):
     FEATURE_DIM: int = 768
