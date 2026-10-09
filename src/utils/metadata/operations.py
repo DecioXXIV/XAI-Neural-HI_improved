@@ -14,6 +14,7 @@ GENERAL_METADATA_FILENAME = "general-metadata.json"
 FINE_TUNING_METADATA_FILENAME = "ft-metadata.json"
 XAI_METADATA_FILENAME = "xai-metadata.json"
 XAI_INSTANCES_METADATA_FILENAME = "xai-instances-metadata.json"
+FAITHFULNESS_METADATA_FILENAME = "faithfulness-metadata.json"
 
 logger = Logger(__name__)
 
@@ -129,3 +130,39 @@ def add_end_timestamp_to_xai_metadata(experiment_id: str, xai_metadata: Dict[str
     xai_metadata_path = os.path.join(METADATA_ROOT, experiment_id, XAI_METADATA_FILENAME)
     xai_metadata[xai_algorithm][xai_entry]["END_TIMESTAMP"] = datetime.now().isoformat()
     MetadataHandler(xai_metadata_path).save_metadata(xai_metadata)
+
+### ##################### ###
+### FAITHFULNESS METADATA ###
+### ##################### ###
+def get_faithfulness_metadata(experiment_id: str) -> Dict[str, Any]:
+    faithfulness_metadata_path = os.path.join(METADATA_ROOT, experiment_id, FAITHFULNESS_METADATA_FILENAME)
+    return MetadataHandler(faithfulness_metadata_path).load_metadata()
+
+def initialize_faithfulness_entry(experiment_id: str, xai_algorithm: str, xai_entry: str,
+                                  mask_ceil: float, mask_step: float, mask_rule: str, patches_color: str, random_seed: int,
+                                  xai_metadata: Dict[str, Any], faithfulness_metadata: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
+    
+    if xai_algorithm not in xai_metadata:
+        message = f"'{xai_algorithm}' has not been employed for generating Explanations for experiment '{experiment_id}'"
+        logger.error(message)
+        raise ValueError(message)
+    
+    if xai_entry not in xai_metadata[xai_algorithm]:
+        message = f"'{xai_entry}' setup has not been employed with '{xai_algorithm}' for generating Explanations for experiment '{experiment_id}'"
+        logger.error(message)
+        raise ValueError(message)
+    
+    faithfulness_entry = f"{mask_rule}-ceil{mask_ceil}-step{mask_step}-{patches_color}"
+    if mask_rule == "random": faithfulness_entry += f"-seed{random_seed}"
+    
+    if xai_algorithm not in faithfulness_metadata: faithfulness_metadata[xai_algorithm] = {}
+    if xai_entry not in faithfulness_metadata[xai_algorithm]: faithfulness_metadata[xai_algorithm][xai_entry] = {}
+    
+    return faithfulness_metadata, faithfulness_entry
+
+
+def add_end_timestamp_to_faithfulness_metadata(experiment_id: str, faithfulness_metadata: Dict[str, Any],
+                                               xai_algorithm: str, xai_entry: str, faith_entry: str):
+    faithfulness_metadata[xai_algorithm][xai_entry][faith_entry] = datetime.now().isoformat()
+    faithfulness_metadata_path = os.path.join(METADATA_ROOT, experiment_id, FAITHFULNESS_METADATA_FILENAME)
+    MetadataHandler(faithfulness_metadata_path).save_metadata(faithfulness_metadata)

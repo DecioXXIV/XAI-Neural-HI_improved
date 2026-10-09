@@ -132,3 +132,39 @@ def validate_explain_args(args):
         logger.warning(f"'random_seed' is 'None' for {xai_algorithm}. Randomized to {random_seed}")
 
     return experiment_id, xai_algorithm, xai_details, subsample, labels, save_samples, save_samples_info, seg_type, patch_dim, aggressiveness, grouping_method, num_samples, kernel_width, alpha, batch_size, random_seed
+
+### ############ ###
+### FAITHFULNESS ###
+### ############ ###
+def validate_faithfulness_args(args):
+    experiment_id = args.experiment_id 
+    xai_algorithm, xai_entry = args.xai_algorithm, args.xai_entry
+    mask_ceil, mask_step, mask_rule = args.mask_ceil, args.mask_step, args.mask_rule
+    patches_color = args.patches_color
+    keep_masked_pages, keep_test_sets = args.keep_masked_pages, args.keep_test_sets
+    random_seed = args.random_seed
+    
+    error_trigger, error_messages = False, []
+    
+    if mask_ceil <= 0.0 or mask_ceil > 1.0:
+        error_trigger = True
+        error_messages.append("'mask_ceil' must be a float in the range (0.0, 1.0]")
+    
+    if mask_step <= 0.0 or mask_step > 1.0:
+        error_trigger = True
+        error_messages.append("'mask_step' must be a float in the range (0.0, 1.0]")
+    
+    if mask_step >= mask_ceil:
+        error_trigger = True
+        error_messages.append("'mask_step' must be less than 'mask_ceil' to ensure at least one masking step")
+    
+    if error_trigger:
+        for message in error_messages:
+            logger.error(message)
+        raise ValueError("Reset the Faithfulness hyperparameters.")
+            
+    if random_seed is None:
+        random_seed = int(np.random.randint(0, 2**32, dtype=np.uint32))
+        logger.warning(f"'random_seed' is 'None'. Randomized to {random_seed}")
+    
+    return experiment_id, xai_algorithm, xai_entry, mask_ceil, mask_step, mask_rule, patches_color, keep_masked_pages, keep_test_sets, random_seed

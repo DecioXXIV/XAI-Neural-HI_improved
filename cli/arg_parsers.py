@@ -4,7 +4,7 @@ from src import CLASSIFIERS, METRICS, OPTIMIZERS, LR_SCHEDULERS, TRAIN_TRANSFORM
 from data import DATASETS
 from src.utils.logger import Logger
 
-from cli.arg_validators import validate_setup_args, validate_fine_tuning_args, validate_explain_args
+from cli.arg_validators import validate_setup_args, validate_fine_tuning_args, validate_explain_args, validate_faithfulness_args
 
 logger = Logger(__name__)
 
@@ -73,3 +73,20 @@ def get_explain_args():
     parser.add_argument("-batch_size", type=int, default=32, help="Maximum perturbed instances per inference batch; 0 uses a single batch per crop.")
     parser.add_argument("-random_seed", type=int, default=None)
     return validate_explain_args(parser.parse_args())
+
+### ############ ###
+### FAITHFULNESS ###
+### ############ ###
+def get_faithfulness_args():
+    parser = ArgumentParser()
+    parser.add_argument("-experiment_id", type=str, required=True)
+    parser.add_argument("-xai_algorithm", type=str, required=True, choices=EXPLAINERS)
+    parser.add_argument("-xai_entry", type=str, required=True)
+    parser.add_argument("-mask_ceil", type=float, required=True)
+    parser.add_argument("-mask_step", type=float, required=True)
+    parser.add_argument("-mask_rule", type=str, required=True, choices=["saliency", "random"])
+    parser.add_argument("-patches_color", type=str, required=True, choices=["green", "red"])
+    parser.add_argument("-keep_masked_pages", type=str2bool, default=False)
+    parser.add_argument("-keep_test_sets", type=str2bool, default=False)
+    parser.add_argument("-random_seed", type=int, default=None)
+    return validate_faithfulness_args(parser.parse_args())
