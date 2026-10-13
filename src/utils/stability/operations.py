@@ -25,5 +25,5 @@ def validate_xai_entries(xai_entries: List[str], root_entry: str) -> List[str]:
     
     return unique_entries
 
-def execute_stability_assessment(experiment_id: str, xai_algorithm: str, xai_root_entry: str, xai_entries: List[str]) -> Dict[str, Any]:
-    return StabilityEvaluator(experiment_id, xai_algorithm, xai_root_entry, xai_entries)()
+def execute_stability_assessment(experiment_id: str, xai_algorithm: str, xai_root_entry: str, xai_entries: List[str]):
+    StabilityEvaluator(experiment_id, xai_algorithm, xai_root_entry, xai_entries)()

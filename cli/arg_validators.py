@@ -168,3 +168,31 @@ def validate_faithfulness_args(args):
         logger.warning(f"'random_seed' is 'None'. Randomized to {random_seed}")
     
     return experiment_id, xai_algorithm, xai_entry, mask_ceil, mask_step, mask_rule, patches_color, keep_masked_pages, keep_test_sets, random_seed
+
+### ##################### ###
+### CROSS-MODEL AGREEMENT ###
+### ##################### ###
+def validate_cm_agreement_args(args):
+    experiment_id1, experiment_id2 = args.experiment_id1, args.experiment_id2
+    xai_algorithm, xai_entry1, xai_entry2 = args.xai_algorithm, args.xai_entry1, args.xai_entry2
+    n_bootstrap, random_seed = args.n_bootstrap, args.random_seed
+
+    error_trigger, error_messages = False, []
+    
+    if n_bootstrap < 2: 
+        error_trigger = True
+        error_messages.append("'n_bootstrap' must be at least 2.")
+    
+    if random_seed is not None and not 0 <= random_seed < 2**32:
+        error_trigger = True
+        error_messages.append("'random_seed' must be an integer in [0, 2**32).")
+    
+    if error_trigger:
+        for message in error_messages: logger.error(message)
+        raise ValueError("Reset the Cross-Model Agreement hyperparameters.")
+    
+    if random_seed is None:
+        random_seed = int(np.random.randint(0, 2**32, dtype=np.uint32))
+        logger.warning(f"'random_seed' is 'None'. Randomized to {random_seed}")
+    
+    return experiment_id1, experiment_id2, xai_algorithm, xai_entry1, xai_entry2, n_bootstrap, random_seed

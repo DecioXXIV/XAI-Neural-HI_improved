@@ -4,7 +4,7 @@ from src import CLASSIFIERS, METRICS, OPTIMIZERS, LR_SCHEDULERS, TRAIN_TRANSFORM
 from data import DATASETS
 from src.utils.logger import Logger
 
-from cli.arg_validators import validate_setup_args, validate_fine_tuning_args, validate_explain_args, validate_faithfulness_args
+from cli.arg_validators import validate_setup_args, validate_fine_tuning_args, validate_explain_args, validate_faithfulness_args, validate_cm_agreement_args
 
 logger = Logger(__name__)
 
@@ -102,3 +102,17 @@ def get_stability_args():
     
     args = parser.parse_args()
     return args.experiment_id, args.xai_algorithm, args.xai_root_entry
+
+### ##################### ###
+### CROSS-MODEL AGREEMENT ###
+### ##################### ###
+def get_cm_agreement_args():
+    parser = ArgumentParser()
+    parser.add_argument("-experiment_id1", type=str, required=True)
+    parser.add_argument("-experiment_id2", type=str, required=True)
+    parser.add_argument("-xai_algorithm", type=str, required=True, choices=EXPLAINERS)
+    parser.add_argument("-xai_entry1", type=str, required=True)
+    parser.add_argument("-xai_entry2", type=str, required=True)
+    parser.add_argument("-n_bootstrap", type=int, default=20000)
+    parser.add_argument("-random_seed", type=int, default=None)
+    return validate_cm_agreement_args(parser.parse_args())
