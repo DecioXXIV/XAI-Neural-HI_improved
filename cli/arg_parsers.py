@@ -90,3 +90,15 @@ def get_faithfulness_args():
     parser.add_argument("-keep_test_sets", type=str2bool, default=False)
     parser.add_argument("-random_seed", type=int, default=None)
     return validate_faithfulness_args(parser.parse_args())
+
+### ######### ###
+### STABILITY ###
+### ######### ###
+def get_stability_args():
+    parser = ArgumentParser()
+    parser.add_argument("-experiment_id", type=str, required=True)
+    parser.add_argument("-xai_algorithm", type=str, required=True, choices=EXPLAINERS)
+    parser.add_argument("-xai_root_entry", type=str, required=True)
+    
+    args = parser.parse_args()
+    return args.experiment_id, args.xai_algorithm, args.xai_root_entry

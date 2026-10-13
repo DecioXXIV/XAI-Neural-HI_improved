@@ -160,12 +160,10 @@ def evaluate_faithfulness(experiment_faith_dir: str, model: nn.Module, mask_rate
     faith_page_level_path = os.path.join(experiment_faith_dir, "faithfulness_page_level.json")
     with open(faith_page_level_path, 'w', encoding="utf-8") as f: json.dump(page_metrics, f, indent=4)
 
-
 def remove_test_sets(experiment_faith_dir: str):
     test_sets_dir = os.path.join(experiment_faith_dir, "test_sets")
     if os.path.isdir(test_sets_dir):
         shutil.rmtree(test_sets_dir)
-
 
 def remove_masked_images(masking_root: str, faith_entry: str):
     masked_images_dir = os.path.join(masking_root, faith_entry)
