@@ -462,14 +462,41 @@
     render();
   }
 
-  function loadCanvases(loadedPageImage, loadedSegmentMap) {
-    pageImage = loadedPageImage;
-    if (pageImage.naturalWidth !== loadedSegmentMap.naturalWidth || pageImage.naturalHeight !== loadedSegmentMap.naturalHeight) {
-      throw new Error("Page image and segment id map have different dimensions.");
+  function preparePageCanvas(source, segmentMap) {
+    const width = source.naturalWidth;
+    const height = source.naturalHeight;
+    const padding = config.pagePadding;
+    const originalSize = config.pageImageSize;
+    if (width !== originalSize.width || height !== originalSize.height) {
+      throw new Error("Source page dimensions differ from the explanation input.");
+    }
+    if (!Number.isInteger(padding.right) || !Number.isInteger(padding.bottom) || padding.right < 0 || padding.bottom < 0 ||
+        width + padding.right !== segmentMap.naturalWidth || height + padding.bottom !== segmentMap.naturalHeight) {
+      throw new Error("Padded page and segment id map have different dimensions.");
     }
 
-    canvas.width = pageImage.naturalWidth;
-    canvas.height = pageImage.naturalHeight;
+    const page = document.createElement("canvas");
+    page.width = segmentMap.naturalWidth;
+    page.height = segmentMap.naturalHeight;
+    const pageCtx = page.getContext("2d");
+    pageCtx.imageSmoothingEnabled = false;
+    pageCtx.drawImage(source, 0, 0);
+    if (padding.right > 0) {
+      pageCtx.drawImage(source, width - 1, 0, 1, height, width, 0, padding.right, height);
+    }
+    if (padding.bottom > 0) {
+      pageCtx.drawImage(source, 0, height - 1, width, 1, 0, height, width, padding.bottom);
+    }
+    if (padding.right > 0 && padding.bottom > 0) {
+      pageCtx.drawImage(source, width - 1, height - 1, 1, 1, width, height, padding.right, padding.bottom);
+    }
+    return page;
+  }
+
+  function loadCanvases(loadedPageImage, loadedSegmentMap) {
+    pageImage = preparePageCanvas(loadedPageImage, loadedSegmentMap);
+    canvas.width = pageImage.width;
+    canvas.height = pageImage.height;
 
     const idCanvas = document.createElement("canvas");
     idCanvas.width = loadedSegmentMap.naturalWidth;

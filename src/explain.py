@@ -37,7 +37,7 @@ if __name__ == "__main__":
         execute_instances_preprocessing(EXPERIMENT_XAI_DIR, INSTANCE_PATHS, XAI_ALGORITHM, XAI_ENTRY, FT_METADATA, XAI_METADATA, XAI_INSTANCES_METADATA)
         explain_instances(explainer, INSTANCE_PATHS, INSTANCE_LABELS, EXPERIMENT_XAI_DIR, XAI_INSTANCES_METADATA)
     finally:
-        # Visualizations use saved artifacts, so model resources can be released first.
+        # Visualizations reload source pages and saved scores, so the model can be released first.
         explainer, model = None, None
         cleanup_memory(DEVICE)
 

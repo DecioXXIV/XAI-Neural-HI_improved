@@ -5,18 +5,16 @@ from typing import Dict, Iterator, Tuple
 from urllib.parse import quote
 
 import numpy as np
+import pandas as pd
 from PIL import Image
-from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.figure import Figure
 
+from data.crop_retriever import CropRetriever
 from src.utils.logger import Logger
 
 logger = Logger(__name__)
 
-
 class XaiVisualExplanationBuilder:
-    VERSION = "spotlight-v9-black-background"
     TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
     SEGMENT_COLOR_MULTIPLIER = 0x9E3779
 
@@ -24,24 +22,30 @@ class XaiVisualExplanationBuilder:
         if not 0 <= overlay_alpha <= 1: raise ValueError("'overlay_alpha' must be between 0 and 1.")
         self.seg_type, self.overlay_alpha = seg_type, overlay_alpha
 
-    def __call__(self, page_name: str, page_xai_dir: str) -> None:
-        if self.is_current(page_name, page_xai_dir):
+    def __call__(self, page_name: str, page_xai_dir: str, instance_path: str) -> None:
+        """Build visualizations from the original page and saved crop geometry/scores."""
+        if self.is_current(page_name, page_xai_dir, instance_path):
             logger.debug(f"Reusing visualization for '{page_name}'.")
             return
 
         paths = self.get_output_paths(page_name, page_xai_dir)
-        segments = np.load(os.path.join(page_xai_dir, "segments.npy"), allow_pickle=False)
+        with np.load(os.path.join(page_xai_dir, "segments.npz"), allow_pickle=False) as archive:
+            segments = archive["segments"]
         self._validate_segments(segments)
         with open(os.path.join(page_xai_dir, "aggregated_scores.json"), "r", encoding="utf-8") as f:
             raw_scores = json.load(f)
         scores, score_map = self._retrieve_scores_and_map(segments, raw_scores)
 
-        with Image.open(os.path.join(page_xai_dir, f"{page_name}_forexp.png")) as image, image.convert("RGB") as rgb_image:
+        configuration = self._get_configuration(instance_path, page_xai_dir)
+        crop_coordinates = pd.read_csv(os.path.join(page_xai_dir, "crop_coordinates.csv"))
+        with Image.open(instance_path) as image, CropRetriever.prepare_page_image(image, crop_coordinates) as padded_image:
             # The final marker must remain absent if regeneration is interrupted.
             if os.path.exists(paths["metadata"]): os.remove(paths["metadata"])
-            self._build_static_visualization(rgb_image, score_map, paths["static"])
-            self._build_interactive_visualization(page_name, segments, scores, paths)
-        self._save_text(paths["metadata"], json.dumps(self._get_configuration(), indent=4))
+            self._build_static_visualization(padded_image, score_map, paths["static"])
+            self._build_interactive_visualization(
+                page_name, segments, scores, paths, configuration["page_image_src"], image.size
+            )
+        self._save_text(paths["metadata"], json.dumps(configuration, indent=4))
 
     @staticmethod
     def get_output_paths(page_name: str, page_xai_dir: str) -> Dict[str, str]:
@@ -53,17 +57,23 @@ class XaiVisualExplanationBuilder:
         }
         return {key: os.path.join(page_xai_dir, f"{page_name}_{suffix}") for key, suffix in suffixes.items()}
 
-    def is_current(self, page_name: str, page_xai_dir: str) -> bool:
+    def is_current(self, page_name: str, page_xai_dir: str, instance_path: str) -> bool:
         paths = self.get_output_paths(page_name, page_xai_dir)
         try:
-            required_paths = [*paths.values(), os.path.join(page_xai_dir, f"{page_name}_forexp.png")]
+            required_paths = [
+                *paths.values(), instance_path,
+                os.path.join(page_xai_dir, "crop_coordinates.csv"),
+                os.path.join(page_xai_dir, "segments.npz"),
+                os.path.join(page_xai_dir, "aggregated_scores.json"),
+            ]
             if any(not os.path.isfile(path) or os.path.getsize(path) == 0 for path in required_paths): return False
             with open(paths["metadata"], "r", encoding="utf-8") as f:
-                return json.load(f) == self._get_configuration()
+                return json.load(f) == self._get_configuration(instance_path, page_xai_dir)
         except (OSError, ValueError): return False
 
-    def _get_configuration(self) -> dict:
-        return {"version": self.VERSION, "seg_type": self.seg_type, "overlay_alpha": self.overlay_alpha}
+    def _get_configuration(self, instance_path: str, page_xai_dir: str) -> dict:
+        relative_path = os.path.relpath(instance_path, page_xai_dir).replace(os.sep, "/")
+        return {"seg_type": self.seg_type, "overlay_alpha": self.overlay_alpha, "page_image_src": quote(relative_path, safe="/")}
 
     @staticmethod
     def _validate_segments(segments: np.ndarray) -> None:
@@ -85,29 +95,34 @@ class XaiVisualExplanationBuilder:
         return scores, np.ma.masked_invalid(score_map)
 
     def _build_static_visualization(self, image: Image.Image, score_map: np.ma.MaskedArray, path: str) -> None:
+        if score_map.shape != (image.height, image.width):
+            raise ValueError("Segment map dimensions must match the page image.")
         cmap = LinearSegmentedColormap.from_list("RdWhGn", ["red", "white", "green"])
         cmap.set_bad((0, 0, 0, 0))
-        figure = Figure(figsize=(6, 6))
-        FigureCanvasAgg(figure)
-        try:
-            axes = figure.add_subplot(111)
-            axes.axis("off")
-            axes.imshow(image)
-            axes.imshow(score_map, cmap=cmap, vmin=-1, vmax=1, alpha=self.overlay_alpha, interpolation="nearest")
-            with self._atomic_output_path(path) as temporary_path:
-                figure.savefig(temporary_path, format="png", bbox_inches="tight", dpi=300)
-        finally: figure.clear()
+        rgba = cmap((score_map + 1) / 2, bytes=True)
+        rgba[..., 3] = np.rint(rgba[..., 3] * self.overlay_alpha).astype(np.uint8)
+        with image.convert("RGBA") as page, Image.fromarray(rgba) as overlay:
+            with Image.alpha_composite(page, overlay) as composite, composite.convert("RGB") as result:
+                with self._atomic_output_path(path) as temporary_path:
+                    result.save(temporary_path, format="PNG")
 
     def _build_interactive_visualization(self, page_name: str, segments: np.ndarray,
-                                       scores: Dict[int, float], paths: Dict[str, str]) -> None:
+                                       scores: Dict[int, float], paths: Dict[str, str],
+                                       page_image_src: str, original_size: Tuple[int, int]) -> None:
+        original_width, original_height = original_size
         encoding = self._save_segment_map(segments, paths["segment_map"])
         self._save_text(paths["scores"], json.dumps(scores, indent=4, allow_nan=False))
         with open(paths["segment_map"], "rb") as f:
             # Embedding this map permits canvas pixel reads when the HTML is opened from disk.
             segment_map_src = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
         payload = {
-            "version": self.VERSION, "pageName": page_name, "segType": self.seg_type,
-            "pageImageSrc": quote(f"{page_name}_forexp.png", safe=""),
+            "pageName": page_name, "segType": self.seg_type,
+            "pageImageSrc": page_image_src,
+            "pageImageSize": {"width": original_width, "height": original_height},
+            "pagePadding": {
+                "right": segments.shape[1] - original_width,
+                "bottom": segments.shape[0] - original_height,
+            },
             "segmentMapSrc": segment_map_src, "segmentMapEncoding": encoding, "scores": scores
         }
         self._save_text(paths["data"], "window.XAI_INTERACTIVE_DATA = Object.freeze(" +
@@ -116,7 +131,6 @@ class XaiVisualExplanationBuilder:
             self._save_text(paths[key], self._load_template(template_name))
 
         replacements = {
-            "__XAI_INTERACTIVE_VERSION__": escape(self.VERSION, quote=True),
             "__XAI_PAGE_TITLE__": escape(page_name),
             "__XAI_CSS_FILE__": escape(quote(os.path.basename(paths["css"]), safe=""), quote=True),
             "__XAI_DATA_FILE__": escape(quote(os.path.basename(paths["data"]), safe=""), quote=True),

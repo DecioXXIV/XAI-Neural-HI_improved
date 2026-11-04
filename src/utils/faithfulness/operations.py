@@ -77,6 +77,7 @@ def get_masker(experiment_id: str, xai_algorithm: str, xai_entry: str, faith_ent
     return maskers[mask_rule](experiment_id, xai_algorithm, xai_entry, faith_entry, mask_rates, patches_color, random_seed, mean_rgb)
 
 def create_test_sets(experiment_id: str, xai_algorithm: str, xai_entry: str, faith_entry: str, instance_paths: List[str], mask_rates: List[float], crop_size: int, experiment_metadata: Dict[str, Any]):
+    """Build the baseline from source pages and the other rates from already padded masked pages."""
     if not instance_paths: raise ValueError("No test instances were selected for faithfulness.")
 
     all_mask_rates = [0.0] + mask_rates
@@ -95,15 +96,27 @@ def create_test_sets(experiment_id: str, xai_algorithm: str, xai_entry: str, fai
     def process_instance(instance_path: str) -> None:
         instance_name = os.path.splitext(os.path.basename(instance_path))[0]
         cls = os.path.basename(os.path.dirname(os.path.dirname(instance_path)))
+        coordinates_path = os.path.join(experiment_xai_dir, instance_name, "crop_coordinates.csv")
+        crop_coordinates = pd.read_csv(coordinates_path)
+        expected_page_size = None
 
         for mr in all_mask_rates:
             if mr == 0.0:
-                image_path = os.path.join(experiment_xai_dir, instance_name, f"{instance_name}_forexp.png")
+                image_path = instance_path
             else:
                 image_path = os.path.join(masked_pages_root, f"mask_rate{mr}", f"{instance_name}.png")
 
             with Image.open(image_path) as image:
-                with image.convert("RGB") as rgb_image:
+                if mr == 0.0:
+                    page_image = CropRetriever.prepare_page_image(image, crop_coordinates)
+                else:
+                    # Masked pages already include the padding used for the segment map.
+                    page_image = image.convert("RGB")
+                with page_image as rgb_image:
+                    if mr == 0.0:
+                        expected_page_size = rgb_image.size
+                    elif rgb_image.size != expected_page_size:
+                        raise ValueError(f"Masked page dimensions differ from the baseline for '{instance_name}' at rate {mr}.")
                     crops = crop_retriever.get_crops(rgb_image)
                     try:
                         output_dir = os.path.join(test_sets_dir, str(mr), cls)

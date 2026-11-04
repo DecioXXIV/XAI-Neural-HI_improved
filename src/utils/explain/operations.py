@@ -151,27 +151,33 @@ def explain_instances(explainer: BaseExplainer, instance_paths: List[str], insta
         logger.info(f"Generating explanation for '{page_name}' (Label: {label})...")
         page_xai_dir = os.path.join(experiment_xai_dir, page_name)
         crop_coordinates_df = pd.read_csv(os.path.join(page_xai_dir, "crop_coordinates.csv"), dtype={"crop_id": str})
-        segments = np.load(os.path.join(page_xai_dir, "segments.npy"), allow_pickle=False)
+        with np.load(os.path.join(page_xai_dir, "segments.npz"), allow_pickle=False) as archive:
+            segments = archive["segments"]
         explainer(label, segments, crop_coordinates_df, page_xai_dir)
         record_explained_instance(experiment_xai_dir, xai_instances_metadata, page_name)
 
 def build_exp_visualizations(instance_paths: List[str], experiment_xai_dir: str,
                              xai_instances_metadata: Dict[str, Any], seg_type: str) -> None:
-    """Build missing visualizations of completed pages in separate spawned processes."""
+    """Build missing visualizations from original pages in separate spawned processes."""
+    
     if not instance_paths: return
+    
     page_names = [os.path.splitext(os.path.basename(path))[0] for path in instance_paths]
     builder = XaiVisualExplanationBuilder(seg_type)
     tasks = []
-    for page_name in page_names:
+    for instance_path, page_name in zip(instance_paths, page_names):
         if page_name not in xai_instances_metadata["INSTANCES"]: continue
         page_xai_dir = os.path.join(experiment_xai_dir, page_name)
-        if builder.is_current(page_name, page_xai_dir):
+        if builder.is_current(page_name, page_xai_dir, instance_path):
             logger.debug(f"Reusing visualization for '{page_name}'.")
-        else: tasks.append((page_name, page_xai_dir))
+        else: tasks.append((page_name, page_xai_dir, instance_path))
     if not tasks: return
 
     max_workers = min(len(tasks), os.cpu_count() or 1)
     with ProcessPoolExecutor(max_workers=max_workers, mp_context=multiprocessing.get_context("spawn")) as executor:
-        futures = {executor.submit(builder, page_name, page_xai_dir): page_name for page_name, page_xai_dir in tasks}
+        futures = {
+            executor.submit(builder, page_name, page_xai_dir, instance_path): page_name
+            for page_name, page_xai_dir, instance_path in tasks
+        }
         for future in tqdm(as_completed(futures), total=len(futures), desc="Building Visualizations", unit="page", dynamic_ncols=True):
             future.result()

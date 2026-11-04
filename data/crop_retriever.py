@@ -67,6 +67,19 @@ class CropRetriever:
         
         return pd.DataFrame(rows)
     
+    @staticmethod
+    def prepare_page_image(image: Image.Image, crop_coordinates: pd.DataFrame) -> Image.Image:
+        """Return an owned RGB page with the edge padding recorded for its crops."""
+        padding_right = int(crop_coordinates["padding_right"].max())
+        padding_bottom = int(crop_coordinates["padding_bottom"].max())
+        with image.convert("RGB") as rgb_image:
+            pixels = np.pad(
+                np.asarray(rgb_image),
+                ((0, padding_bottom), (0, padding_right), (0, 0)),
+                mode="edge",
+            )
+        return Image.fromarray(pixels)
+
     def get_crops_from_df(self, img: Image.Image, crops_df: pd.DataFrame) -> List[Image.Image]:
         crops = []
         

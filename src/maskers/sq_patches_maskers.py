@@ -6,6 +6,7 @@ from typing import Dict, Any, List
 from PIL import Image
 from decimal import Decimal, ROUND_CEILING
 
+from data.crop_retriever import CropRetriever
 from src.utils.constants import EXPERIMENTS_ROOT
 from src.maskers.masker import Masker
 from src.utils.faithfulness.patch_indexer import PatchIndexer
@@ -92,14 +93,15 @@ class SqPatchesMasker(Masker):
     def mask_instance(self, instance_path: str):
         instance_name = os.path.splitext(os.path.basename(instance_path))[0]
         xai_instance_dir = os.path.join(EXPERIMENTS_ROOT, self.experiment_id, "xai", self.xai_algorithm, self.xai_entry, instance_name)
-        image_path = os.path.join(xai_instance_dir, f"{instance_name}_forexp.png")
-        segments_path = os.path.join(xai_instance_dir, "segments.npy")
         scores_path = os.path.join(xai_instance_dir, "aggregated_scores.json")
+        crop_coordinates = pd.read_csv(os.path.join(xai_instance_dir, "crop_coordinates.csv"))
         
-        with Image.open(image_path) as image:
-            with image.convert("RGB") as rgb_image:
-                original = np.array(rgb_image)
-        segments = np.load(segments_path, allow_pickle=False)
+        with Image.open(instance_path) as image, CropRetriever.prepare_page_image(image, crop_coordinates) as padded_image:
+            original = np.array(padded_image)
+        with np.load(os.path.join(xai_instance_dir, "segments.npz"), allow_pickle=False) as archive:
+            segments = archive["segments"]
+        if segments.shape != original.shape[:2]:
+            raise ValueError(f"Segment map dimensions do not match the prepared page for '{instance_name}'.")
         
         with open(scores_path, 'r', encoding="utf-8") as f: scores = json.load(f)
         
