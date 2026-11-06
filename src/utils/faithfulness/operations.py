@@ -142,7 +142,7 @@ def evaluate_faithfulness(experiment_faith_dir: str, model: nn.Module, mask_rate
     
     for rate in [0.0] + mask_rates:
         test_set_dir = os.path.join(experiment_faith_dir, "test_sets", str(rate))
-        test_dl = TestDataLoader(test_set_dir, classes, batch_size, model.get_input_size(), mean_, std_, device)
+        test_dl = TestDataLoader(test_set_dir, classes, batch_size, model.get_input_size(), mean_, std_, device, num_workers=4)
         results = ModelTester(model, test_dl, experiment_metadata, ft_metadata, device)()
 
         crop_metrics[str(rate)] = {
