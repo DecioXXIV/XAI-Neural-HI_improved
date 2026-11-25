@@ -81,6 +81,9 @@ def validate_fine_tuning_args(args):
 ### ####### ###
 ### EXPLAIN ###
 ### ####### ###
+def validate_segment_args(args):
+    return args.dataset, args.seg_type
+
 def validate_explain_args(args):
     experiment_id = args.experiment_id
     xai_algorithm, xai_details, subsample, labels, save_samples = args.xai_algorithm, args.xai_details, args.subsample, args.labels, args.save_samples

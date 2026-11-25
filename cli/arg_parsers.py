@@ -4,7 +4,7 @@ from src import CLASSIFIERS, METRICS, OPTIMIZERS, LR_SCHEDULERS, TRAIN_TRANSFORM
 from data import DATASETS
 from src.utils.logger import Logger
 
-from cli.arg_validators import validate_setup_args, validate_fine_tuning_args, validate_explain_args, validate_faithfulness_args, validate_cm_agreement_args
+from cli.arg_validators import validate_setup_args, validate_fine_tuning_args, validate_segment_args, validate_explain_args, validate_faithfulness_args, validate_cm_agreement_args
 
 logger = Logger(__name__)
 
@@ -54,6 +54,12 @@ def get_fine_tuning_args():
 ### ####### ###
 ### EXPLAIN ###
 ### ####### ###
+def get_segment_args():
+    parser = ArgumentParser()
+    parser.add_argument("-dataset", type=str, required=True, choices=DATASETS)
+    parser.add_argument("-seg_type", type=str, required=True, choices=["semantic"])
+    return validate_segment_args(parser.parse_args())
+
 def get_explain_args():
     parser = ArgumentParser()
     parser.add_argument("-experiment_id", type=str, required=True)
