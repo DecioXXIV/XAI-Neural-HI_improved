@@ -1,12 +1,9 @@
-import os, tempfile
+import os
 from datetime import datetime
 import numpy as np
 from typing import List, Dict, Any, Tuple
 
-from src import SQ_PATCHES_BASE_DIMS
 from src.utils.constants import METADATA_ROOT
-from src.utils.explain.square_patches_segments_handler import SquarePatchesSegmentsHandler
-from src.utils.explain.ink_based_segments_handler import InkBasedSegmentsHandler
 from src.utils.logger import Logger
 from src.utils.metadata.metadata_handler import MetadataHandler
 
@@ -85,24 +82,18 @@ def get_xai_metadata(experiment_id: str) -> Dict[str, Any]:
     return MetadataHandler(xai_metadata_path).load_metadata()
 
 def initialize_xai_entry(experiment_id: str, xai_metadata: Dict[str, Any], xai_algorithm: str, xai_details: str,
-                         subsample: str, labels: str, seg_type: str, patch_dim: int, aggressiveness: int,
-                         grouping_method: str, num_samples: int, kernel_width: float, alpha: float,
+                         subsample: str, labels: str, segmentation_entry: str, num_samples: int, kernel_width: float,
                          batch_size: int, random_seed: int | None) -> Tuple[Dict[str, Any], str]:
     
     if xai_algorithm not in xai_metadata: xai_metadata[xai_algorithm] = {}
     
-    xai_entry = ""
-    if seg_type == "sq_patches": xai_entry = f"sq_patches{patch_dim}x{patch_dim}"
-    elif seg_type == "ink_based": xai_entry = f"ink_based-{grouping_method}-cuts{aggressiveness}-alpha{alpha}"
-        
+    xai_entry = f"{segmentation_entry}"
     if xai_algorithm in ("Lime", "GLimeBinomial"): xai_entry += f"-kw{kernel_width}-ns{num_samples}-rs{random_seed}"
     xai_entry += f"-{subsample}-{labels}-{xai_details}"
     
     if xai_entry not in xai_metadata[xai_algorithm]:
-        hp_dict = {"seg_type": seg_type, "batch_size": batch_size, "subsample": subsample, "labels": labels, "xai_details": xai_details}
-        if seg_type == "sq_patches": hp_dict["patch_dim"] = patch_dim
-        elif seg_type == "ink_based":
-            hp_dict.update({"aggressiveness": aggressiveness, "grouping_method": grouping_method, "alpha": alpha})
+        segmentation_type, segments_dim = segmentation_entry.split('_')
+        hp_dict = {"segmentation_type": segmentation_type, "segments_dim": segments_dim, "batch_size": batch_size, "subsample": subsample, "labels": labels, "xai_details": xai_details}
             
         if xai_algorithm in ("Lime", "GLimeBinomial"):
             hp_dict.update({"kernel_width": kernel_width, "num_samples": num_samples, "random_seed": random_seed})

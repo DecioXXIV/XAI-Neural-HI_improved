@@ -85,20 +85,20 @@ class LineDetector:
         return colorized, line_pixels
 
     def detect(self, binarization_path: str):
+        output_dir = os.path.dirname(binarization_path)
+        lines_filepath = os.path.join(output_dir, "lines.json")
+        
         with np.load(binarization_path, allow_pickle=False) as archive: binarization = archive["binarization"]
         
         height, width = binarization.shape
         with Image.fromarray(255 - binarization).convert("RGB") as image:
             lines = self.model.predict(image, self.config).lines
             
-            result = {
-                "lines": [self._line_geometry(line_id, line, width, height) for line_id, line in enumerate(lines)]
-            }
-
-        output_dir = os.path.dirname(binarization_path)
-        with open(os.path.join(output_dir, "lines.json"), "w", encoding="utf-8") as file:
-            json.dump(result, file, indent=4)
+        result = {
+            "lines": [self._line_geometry(line_id, line, width, height) for line_id, line in enumerate(lines)]
+        }
         
         colorized, line_pixels = self._create_line_detections_as_image(result, binarization)
         Image.fromarray(colorized).save(os.path.join(output_dir, "lines_colorized.png"))
         Image.fromarray(line_pixels).save(os.path.join(output_dir, "lines_bn.png"))
+        with open(lines_filepath, "w", encoding="utf-8") as file: json.dump(result, file, indent=4)

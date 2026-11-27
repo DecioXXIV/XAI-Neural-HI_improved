@@ -9,8 +9,8 @@ class LimeExplainer(BaseLimeExplainer):
         # The first perturbed sample is always equal to the original instance
         vectors[0, :] = True
         
-        # For "ink_based" segmentation: sp_id = 0 is assigned to the background
-        if self.seg_type == "ink_based": vectors[:, sp_ids == 0] = True
+        # For "semantic" segmentation: sp_id = 0 is assigned to the background
+        if self.segmentation_type == "semantic": vectors[:, sp_ids == 0] = True
         
         return vectors
 

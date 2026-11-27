@@ -145,7 +145,7 @@
   }
 
   function isBackgroundSegment(segmentId) {
-    return config.segType === "ink_based" && segmentId === 0;
+    return config.segType === "semantic" && segmentId === 0;
   }
 
   function computeSegmentBounds() {

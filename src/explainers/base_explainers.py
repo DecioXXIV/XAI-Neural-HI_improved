@@ -19,12 +19,12 @@ logger = Logger(__name__)
 class BaseExplainer(ABC):
     uses_r2_weights = False
 
-    def __init__(self, model: BaseClassifier, seg_type: str, batch_size: int,
+    def __init__(self, model: BaseClassifier, segmentation_type: str, batch_size: int, 
                  mean_: List[float], std_: List[float], device: str | torch.device,
                  random_seed: int | None = None, save_samples: bool = False, save_samples_info: bool = False):
         self.model = model.to(device)
         self.model.eval()
-        self.seg_type = seg_type
+        self.segmentation_type = segmentation_type
         self.batch_size = batch_size
         self.mean_, self.std_ = list(mean_), list(std_)
         self.inference_transforms = self.model.build_inference_transforms(self.mean_, self.std_, self.model.get_input_size())
@@ -78,7 +78,7 @@ class BaseExplainer(ABC):
         sp_ids = np.unique(crop_segments)
         rng = self._get_crop_rng(os.path.basename(os.path.normpath(page_xai_dir)), row.crop_id)
         scores, r2 = self._compute_crop_scores(crop, crop_segments, sp_ids, label, crop_xai_dir, rng)
-        if self.seg_type == "ink_based" and 0 in sp_ids: scores[0] = 0.0
+        if self.segmentation_type == "semantic" and 0 in sp_ids: scores[0] = 0.0
 
         # Keep scores and R² together in the crop record.
         crop_explanation = {"scores": scores, "r2": r2, "random_seed": self.random_seed}
@@ -113,7 +113,7 @@ class BaseExplainer(ABC):
     def _prepare_sample_batches(self, crop: np.ndarray, crop_segments: np.ndarray, feature_ids: np.ndarray,
                                 masked_feature_indices: Iterable[np.ndarray], writer: PerturbationWriter) -> Iterator[torch.Tensor]:
         """Generate perturbations and yield batches prepared on the CPU; 0 uses one batch."""
-        if self.seg_type == "ink_based":
+        if self.segmentation_type == "semantic":
             masking_cache = build_ink_masking_cache(crop, crop_segments, feature_ids)
         else:
             feature_map = np.searchsorted(feature_ids, crop_segments)
@@ -123,7 +123,7 @@ class BaseExplainer(ABC):
         for index, masked_indices in enumerate(masked_feature_indices):
             masked_ids = feature_ids[masked_indices]
             sample = crop.copy()
-            if self.seg_type == "ink_based":
+            if self.segmentation_type == "semantic":
                 replace_ink_segments_from_cache(sample, masked_ids, masking_cache)
             else:
                 disabled = np.zeros(len(feature_ids), dtype=bool)
@@ -178,11 +178,11 @@ class BaseExplainer(ABC):
 class BaseLimeExplainer(BaseExplainer):
     uses_r2_weights = True
 
-    def __init__(self, model: BaseClassifier, seg_type: str, batch_size: int,
+    def __init__(self, model: BaseClassifier, segmentation_type: str, batch_size: int, 
                  mean_: List[float], std_: List[float], device: str | torch.device,
                  num_samples: int, kernel_width: float | None, random_seed: int,
                  save_samples: bool = False, save_samples_info: bool = False):
-        super().__init__(model, seg_type, batch_size, mean_, std_, device, random_seed,
+        super().__init__(model, segmentation_type, batch_size, mean_, std_, device, random_seed,
                          save_samples=save_samples, save_samples_info=save_samples_info)
         self.num_samples, self.kernel_width = num_samples, kernel_width
 

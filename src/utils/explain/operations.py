@@ -15,7 +15,7 @@ from src.models.base_classifiers import BaseClassifier
 from src.utils.fine_tuning.operations import compute_train_rgb_mean_std
 from src.utils.logger import Logger
 from src.utils.metadata.operations import record_explained_instance
-from src.utils.constants import DATA_ROOT, EXPERIMENTS_ROOT
+from src.utils.constants import DATA_ROOT, SEGMENTATIONS_ROOT, EXPERIMENTS_ROOT
 from src.utils.explain.xai_image_preprocessor import XaiImagePreprocessor
 from src.utils.explain.xai_visual_explanation_builder import XaiVisualExplanationBuilder
 
@@ -77,25 +77,19 @@ def retrieve_instances_and_labels_for_explanation_process(experiment_ft_dir: str
 
     return instance_paths, instance_labels
 
-def execute_instances_preprocessing(experiment_xai_dir: str, instance_paths: List[str], xai_algorithm: str, xai_entry: str, ft_metadata: Dict[str, Any], xai_metadata: Dict[str, Any],
-                                    xai_instances_metadata: Dict[str, Any]) -> None:
+def execute_instances_preprocessing(experiment_xai_dir: str, instance_paths: List[str], ft_metadata: Dict[str, Any], xai_instances_metadata: Dict[str, Any]):
     """Preprocess selected pages that have not completed the explanation process."""
+    explained_pages = xai_instances_metadata["INSTANCES"]
     page_paths = {}
     for instance_path in instance_paths:
         page_name = os.path.splitext(os.path.basename(instance_path))[0]
-        if page_name not in xai_instances_metadata["INSTANCES"]:
+        if page_name not in explained_pages:
             page_paths[page_name] = instance_path
+    
     if not page_paths: return
 
-    hyperparameters = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"]
     crop_size = ft_metadata["HYPERPARAMETERS"].get("crop_size")
-    seg_type = hyperparameters.get("seg_type")
-    patch_dim = hyperparameters.get("patch_dim", None)
-    aggressiveness = hyperparameters.get("aggressiveness", None)
-    grouping_method = hyperparameters.get("grouping_method", None)
-    alpha = hyperparameters.get("alpha", None)
-
-    preprocessor = XaiImagePreprocessor(crop_size, seg_type, patch_dim, aggressiveness, grouping_method, alpha)
+    preprocessor = XaiImagePreprocessor(crop_size)
 
     def process_instance(instance_path: str, page_name: str) -> None:
         page_xai_dir = os.path.join(experiment_xai_dir, page_name)
@@ -116,13 +110,13 @@ def setup_explainer(experiment_ft_dir: str, xai_algorithm: str, xai_entry: str, 
                     save_samples: bool=False, save_samples_info: bool=False) -> BaseExplainer:
     """Build an explainer from the XAI parameters and the training RGB statistics."""
     logger.info(f"Setting up the {xai_algorithm} Explainer...")
-    seg_type = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"].get("seg_type")
+    segmentation_type = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"].get("segmentation_type")
     batch_size = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"].get("batch_size")
     mean_, std_ = compute_train_rgb_mean_std(experiment_ft_dir, experiment_metadata)
     
     configuration = {
-        "model": model, "seg_type": seg_type, "batch_size": batch_size,
-        "mean_": mean_, "std_": std_, "device": device,
+        "model": model, "segmentation_type": segmentation_type,
+        "batch_size": batch_size, "mean_": mean_, "std_": std_, "device": device,
         "save_samples": save_samples, "save_samples_info": save_samples_info,
     }
     
@@ -138,46 +132,57 @@ def setup_explainer(experiment_ft_dir: str, xai_algorithm: str, xai_entry: str, 
     return explainer_class(**configuration)
 
 def explain_instances(explainer: BaseExplainer, instance_paths: List[str], instance_labels: List[int],
-                      experiment_xai_dir: str, xai_instances_metadata: Dict[str, Any]) -> None:
+                      experiment_xai_dir: str, xai_instances_metadata: Dict[str, Any], segmentation_entry: str):
     """Explain the aligned selection after preprocessing and persist each completed page."""
-    page_names = [os.path.splitext(os.path.basename(path))[0] for path in instance_paths]
-
-    # Keep inference sequential while sharing the model; preprocessing remains parallel.
-    for page_name, label in zip(page_names, instance_labels):
-        if page_name in xai_instances_metadata["INSTANCES"]:
+    explained_pages = xai_instances_metadata["INSTANCES"]
+    for instance_path, label in zip(instance_paths, instance_labels):
+        relative_path = os.path.relpath(instance_path, DATA_ROOT)
+        dataset, cls, split, filename = relative_path.split(os.sep)
+        page_name = os.path.splitext(filename)[0]
+        
+        if page_name in explained_pages:
             logger.warning(f"Skipping '{page_name}': already explained!")
             continue
 
         logger.info(f"Generating explanation for '{page_name}' (Label: {label})...")
         page_xai_dir = os.path.join(experiment_xai_dir, page_name)
+        segments_path = os.path.join(SEGMENTATIONS_ROOT, dataset, cls, page_name, segmentation_entry, "segments.npz")
+        with np.load(segments_path, allow_pickle=False) as archive: segments = archive["segments"]
         crop_coordinates_df = pd.read_csv(os.path.join(page_xai_dir, "crop_coordinates.csv"), dtype={"crop_id": str})
-        with np.load(os.path.join(page_xai_dir, "segments.npz"), allow_pickle=False) as archive:
-            segments = archive["segments"]
+        
         explainer(label, segments, crop_coordinates_df, page_xai_dir)
         record_explained_instance(experiment_xai_dir, xai_instances_metadata, page_name)
 
 def build_exp_visualizations(instance_paths: List[str], experiment_xai_dir: str,
-                             xai_instances_metadata: Dict[str, Any], seg_type: str) -> None:
+                             xai_instances_metadata: Dict[str, Any], segmentation_entry: str) -> None:
     """Build missing visualizations from original pages in separate spawned processes."""
     
     if not instance_paths: return
     
-    page_names = [os.path.splitext(os.path.basename(path))[0] for path in instance_paths]
-    builder = XaiVisualExplanationBuilder(seg_type)
+    builder = XaiVisualExplanationBuilder(segmentation_entry)
     tasks = []
-    for instance_path, page_name in zip(instance_paths, page_names):
-        if page_name not in xai_instances_metadata["INSTANCES"]: continue
+    explained_pages = xai_instances_metadata["INSTANCES"]
+    
+    for instance_path in instance_paths:
+        relative_path = os.path.relpath(instance_path, DATA_ROOT)
+        dataset, cls, split, filename = relative_path.split(os.sep)
+        page_name = os.path.splitext(filename)[0]
+        
+        if page_name not in explained_pages: continue
+        
         page_xai_dir = os.path.join(experiment_xai_dir, page_name)
-        if builder.is_current(page_name, page_xai_dir, instance_path):
+        segments_path = os.path.join(SEGMENTATIONS_ROOT, dataset, cls, page_name, segmentation_entry, "segments.npz")
+        
+        if builder.is_current(page_name, page_xai_dir, instance_path, segments_path):
             logger.debug(f"Reusing visualization for '{page_name}'.")
-        else: tasks.append((page_name, page_xai_dir, instance_path))
+        else: tasks.append((page_name, page_xai_dir, instance_path, segments_path))
     if not tasks: return
 
     max_workers = min(len(tasks), os.cpu_count() or 1)
     with ProcessPoolExecutor(max_workers=max_workers, mp_context=multiprocessing.get_context("spawn")) as executor:
         futures = {
-            executor.submit(builder, page_name, page_xai_dir, instance_path): page_name
-            for page_name, page_xai_dir, instance_path in tasks
+            executor.submit(builder, page_name, page_xai_dir, instance_path, segments_path): page_name
+            for page_name, page_xai_dir, instance_path, segments_path in tasks
         }
         for future in tqdm(as_completed(futures), total=len(futures), desc="Building Visualizations", unit="page", dynamic_ncols=True):
             future.result()

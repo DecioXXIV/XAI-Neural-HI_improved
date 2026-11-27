@@ -18,25 +18,25 @@ class XaiVisualExplanationBuilder:
     TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
     SEGMENT_COLOR_MULTIPLIER = 0x9E3779
 
-    def __init__(self, seg_type: str, *, overlay_alpha: float = 0.5):
+    def __init__(self, segmentation_entry: str, *, overlay_alpha: float = 0.5):
         if not 0 <= overlay_alpha <= 1: raise ValueError("'overlay_alpha' must be between 0 and 1.")
-        self.seg_type, self.overlay_alpha = seg_type, overlay_alpha
+        self.seg_type, self.overlay_alpha = segmentation_entry.split('_')[0], overlay_alpha
 
-    def __call__(self, page_name: str, page_xai_dir: str, instance_path: str) -> None:
-        """Build visualizations from the original page and saved crop geometry/scores."""
-        if self.is_current(page_name, page_xai_dir, instance_path):
+    def __call__(self, page_name: str, page_xai_dir: str, instance_path: str, segments_path: str) -> None:
+        """Build visualizations from the original page, saved scores and precomputed segments."""
+        if self.is_current(page_name, page_xai_dir, instance_path, segments_path):
             logger.debug(f"Reusing visualization for '{page_name}'.")
             return
 
         paths = self.get_output_paths(page_name, page_xai_dir)
-        with np.load(os.path.join(page_xai_dir, "segments.npz"), allow_pickle=False) as archive:
+        with np.load(segments_path, allow_pickle=False) as archive:
             segments = archive["segments"]
         self._validate_segments(segments)
         with open(os.path.join(page_xai_dir, "aggregated_scores.json"), "r", encoding="utf-8") as f:
             raw_scores = json.load(f)
         scores, score_map = self._retrieve_scores_and_map(segments, raw_scores)
 
-        configuration = self._get_configuration(instance_path, page_xai_dir)
+        configuration = self._get_configuration(instance_path, page_xai_dir, segments_path)
         crop_coordinates = pd.read_csv(os.path.join(page_xai_dir, "crop_coordinates.csv"))
         with Image.open(instance_path) as image, CropRetriever.prepare_page_image(image, crop_coordinates) as padded_image:
             # The final marker must remain absent if regeneration is interrupted.
@@ -57,23 +57,28 @@ class XaiVisualExplanationBuilder:
         }
         return {key: os.path.join(page_xai_dir, f"{page_name}_{suffix}") for key, suffix in suffixes.items()}
 
-    def is_current(self, page_name: str, page_xai_dir: str, instance_path: str) -> bool:
+    def is_current(self, page_name: str, page_xai_dir: str, instance_path: str, segments_path: str) -> bool:
         paths = self.get_output_paths(page_name, page_xai_dir)
         try:
             required_paths = [
                 *paths.values(), instance_path,
                 os.path.join(page_xai_dir, "crop_coordinates.csv"),
-                os.path.join(page_xai_dir, "segments.npz"),
+                segments_path,
                 os.path.join(page_xai_dir, "aggregated_scores.json"),
             ]
             if any(not os.path.isfile(path) or os.path.getsize(path) == 0 for path in required_paths): return False
             with open(paths["metadata"], "r", encoding="utf-8") as f:
-                return json.load(f) == self._get_configuration(instance_path, page_xai_dir)
+                return json.load(f) == self._get_configuration(instance_path, page_xai_dir, segments_path)
         except (OSError, ValueError): return False
 
-    def _get_configuration(self, instance_path: str, page_xai_dir: str) -> dict:
+    def _get_configuration(self, instance_path: str, page_xai_dir: str, segments_path: str) -> dict:
         relative_path = os.path.relpath(instance_path, page_xai_dir).replace(os.sep, "/")
-        return {"seg_type": self.seg_type, "overlay_alpha": self.overlay_alpha, "page_image_src": quote(relative_path, safe="/")}
+        return {
+            "seg_type": self.seg_type,
+            "overlay_alpha": self.overlay_alpha,
+            "page_image_src": quote(relative_path, safe="/"),
+            "segments_path": os.path.relpath(segments_path, page_xai_dir),
+        }
 
     @staticmethod
     def _validate_segments(segments: np.ndarray) -> None:
@@ -89,7 +94,7 @@ class XaiVisualExplanationBuilder:
         segment_ids, inverse = np.unique(segments, return_inverse=True)
         present_ids = set(segment_ids)
         scores = {key: value for key, value in sorted(scores.items())
-                  if key in present_ids and (self.seg_type != "ink_based" or key != 0)}
+                  if key in present_ids and (self.seg_type != "semantic" or key != 0)}
         values = np.asarray([scores.get(int(segment_id), np.nan) for segment_id in segment_ids], dtype=np.float64)
         score_map = values[inverse].reshape(segments.shape)
         return scores, np.ma.masked_invalid(score_map)
@@ -141,9 +146,9 @@ class XaiVisualExplanationBuilder:
         self._save_text(paths["html"], html)
 
     def _get_segment_map_encoding(self, segments: np.ndarray) -> dict:
-        offset = 0 if self.seg_type == "ink_based" else 0x4A90E2
+        offset = 0 if self.seg_type == "semantic" else 0x4A90E2
         inverse_multiplier = pow(self.SEGMENT_COLOR_MULTIPLIER, -1, 1 << 24)
-        if self.seg_type == "sq_patches":
+        if self.seg_type == "sqpatches":
             black_id = (-offset * inverse_multiplier) & 0xFFFFFF
             if np.any(segments == black_id):
                 # Map an absent ID to black, preserving unique colors for every present segment.

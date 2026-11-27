@@ -7,6 +7,6 @@ FT_MODES = ["frozen", "full"]
 TRAIN_TRANSFORMS = ["v3", "v4"]
 
 EXPLAINERS = ["Occlusion", "Lime", "GLimeBinomial"]
-SEGMENTATIONS = ["sq_patches", "ink_based"]
+SEGMENTATIONS = ["sqpatches", "semantic"]
 SQ_PATCHES_BASE_DIMS = (128,)
 INK_SEG_GROUPING_METHODS = ["hull", "dilation"]

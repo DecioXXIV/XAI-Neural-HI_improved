@@ -1,7 +1,6 @@
-from typing import Dict, Iterable, List, Tuple
-
 import cv2
 import numpy as np
+from typing import Dict, Iterable, List, Tuple
 
 MASK_DILATION_RADIUS = 1
 LOCAL_BACKGROUND_INITIAL_PADDING = 2
@@ -9,10 +8,8 @@ LOCAL_BACKGROUND_EXPANSION_STEP = 4
 LOCAL_BACKGROUND_MAX_EXPANSIONS = 5
 LOCAL_BACKGROUND_MIN_PIXELS = 16
 
-
 def _normalise_segment_ids(segment_ids: Iterable[int]) -> List[int]:
     return list(dict.fromkeys(int(segment_id) for segment_id in segment_ids if int(segment_id) != 0))
-
 
 def _get_segment_bboxes(segments: np.ndarray) -> Dict[int, Tuple[int, int, int, int]]:
     """Retrieve all foreground bounding boxes without scanning the crop for each ID."""
@@ -29,7 +26,6 @@ def _get_segment_bboxes(segments: np.ndarray) -> Dict[int, Tuple[int, int, int, 
     return {int(segment_id): (int(left[index]), int(top[index]), int(right[index]), int(bottom[index]))
             for index, segment_id in enumerate(ids)}
 
-
 def _median_rgb(pixels: np.ndarray, dtype: np.dtype) -> np.ndarray:
     color = np.median(pixels, axis=0)
     if np.issubdtype(dtype, np.integer):
@@ -37,12 +33,10 @@ def _median_rgb(pixels: np.ndarray, dtype: np.dtype) -> np.ndarray:
         return np.clip(np.rint(color), info.min, info.max).astype(dtype)
     return color.astype(dtype)
 
-
 def _fallback_background_color(image_rgb: np.ndarray, segments: np.ndarray) -> np.ndarray:
     pixels = image_rgb[segments == 0]
     if pixels.size == 0: pixels = image_rgb.reshape(-1, image_rgb.shape[2])
     return _median_rgb(pixels, image_rgb.dtype)
-
 
 def estimate_background_color_from_bbox(image_rgb: np.ndarray, segments: np.ndarray,
                                         left: int, top: int, right: int, bottom: int,
@@ -65,7 +59,6 @@ def estimate_background_color_from_bbox(image_rgb: np.ndarray, segments: np.ndar
         if len(pixels) >= min_pixels: return _median_rgb(pixels, image_rgb.dtype)
     return _fallback_background_color(image_rgb, segments)
 
-
 def build_ink_replacement_mask_in_bbox(segments: np.ndarray, segment_id: int,
                                       left: int, top: int, right: int, bottom: int,
                                       dilation_radius: int = MASK_DILATION_RADIUS) -> Tuple[Tuple[int, int, int, int], np.ndarray]:
@@ -83,9 +76,7 @@ def build_ink_replacement_mask_in_bbox(segments: np.ndarray, segment_id: int,
     dilated = cv2.dilate(target_mask.astype(np.uint8), kernel, iterations=1).astype(bool)
     return (x0, y0, x1, y1), target_mask | (dilated & (roi == 0))
 
-
-def build_ink_masking_cache(image_rgb: np.ndarray, segments: np.ndarray, segment_ids: Iterable[int],
-                           dilation_radius: int = MASK_DILATION_RADIUS) -> Dict[int, dict]:
+def build_ink_masking_cache(image_rgb: np.ndarray, segments: np.ndarray, segment_ids: Iterable[int], dilation_radius: int = MASK_DILATION_RADIUS) -> Dict[int, dict]:
     """Build replacement masks and colours from a preprocessed crop and its segment map."""
     bboxes = _get_segment_bboxes(segments)
     cache = {}
@@ -97,7 +88,6 @@ def build_ink_masking_cache(image_rgb: np.ndarray, segments: np.ndarray, segment
         color = estimate_background_color_from_bbox(image_rgb, segments, left, top, right, bottom)
         cache[segment_id] = {"bbox": bbox, "roi": roi, "replacement_mask": mask, "replacement_color": color}
     return cache
-
 
 def replace_ink_segments_from_cache(target_rgb: np.ndarray, segment_ids: Iterable[int],
                                     masking_cache: Dict[int, dict]) -> np.ndarray:

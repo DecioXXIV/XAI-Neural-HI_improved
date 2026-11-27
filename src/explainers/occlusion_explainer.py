@@ -6,7 +6,7 @@ from src.explainers.base_explainers import BaseExplainer
 class OcclusionExplainer(BaseExplainer):
     def _compute_crop_scores(self, crop: np.ndarray, crop_segments: np.ndarray, sp_ids: np.ndarray, label: int, crop_xai_dir: str, rng: np.random.Generator) -> Tuple[Dict[int, float], None]:
         indices = [index for index, segment_id in enumerate(sp_ids)
-                   if self.seg_type != "ink_based" or segment_id != 0]
+                   if self.segmentation_type != "semantic" or segment_id != 0]
 
         def masked_features():
             yield np.empty(0, dtype=np.int64)
