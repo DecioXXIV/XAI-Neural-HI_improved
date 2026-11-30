@@ -14,6 +14,7 @@ from src.utils.logger import Logger
 from src.maskers.masker import Masker
 from src.utils.explain.operations import get_experiment_xai_dir
 from src.maskers.sq_patches_maskers import SqPatchesSaliencyMasker, SqPatchesRandomMasker
+from src.maskers.semantic_maskers import SemanticSaliencyMasker, SemanticRandomMasker
 from data.dataloaders import TestDataLoader
 from src.utils.models.model_tester import ModelTester
 
@@ -71,10 +72,25 @@ def retrieve_test_instances_for_faithfulness_process(experiment_ft_dir: str, exp
 def get_masker(experiment_id: str, xai_algorithm: str, xai_entry: str, faith_entry: str, mask_rule: str,
                mask_rates: List[float], patches_color: str, random_seed: int, mean_rgb: List[float],
                xai_metadata: Dict[str, Any]) -> Masker:
-    seg_type = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"].get("seg_type")
-    maskers = {"saliency": SqPatchesSaliencyMasker, "random": SqPatchesRandomMasker}
+    xai_hyperparameters = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"]
+    segmentation_type, segments_dim = xai_hyperparameters.get("segmentation_type"), xai_hyperparameters.get("segments_dim")
 
-    return maskers[mask_rule](experiment_id, xai_algorithm, xai_entry, faith_entry, mask_rates, patches_color, random_seed, mean_rgb)
+    maskers = {
+        "sqpatches": {
+            "saliency": SqPatchesSaliencyMasker,
+            "random": SqPatchesRandomMasker,
+        },
+        "semantic": {
+            "saliency": SemanticSaliencyMasker,
+            "random": SemanticRandomMasker,
+        },
+    }
+
+    masker_class = maskers[segmentation_type][mask_rule]
+    masker_options = {"segments_dim": segments_dim}
+    if segmentation_type == "sqpatches": masker_options["mean_rgb"] = mean_rgb
+    
+    return masker_class(experiment_id, xai_algorithm, xai_entry, faith_entry, mask_rates, patches_color, random_seed, **masker_options)
 
 def create_test_sets(experiment_id: str, xai_algorithm: str, xai_entry: str, faith_entry: str, instance_paths: List[str], mask_rates: List[float], crop_size: int, experiment_metadata: Dict[str, Any]):
     """Build the baseline from source pages and the other rates from already padded masked pages."""
