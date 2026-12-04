@@ -100,11 +100,18 @@ class ModelTrainer:
         for phase, dataset in (("train", self.train_dataset), ("validation", self.val_dataset)):
             samples = list(zip(dataset.sample_ids, dataset.targets))
             signatures[phase] = hashlib.sha256(json.dumps(samples, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+        train_transforms = TRAIN_TRANSFORM_PRESETS[self.train_dl.train_transforms]
+        extra_probabilities = ("randresizedcrop_p", "cjitter_p", "gray_p", "blur_p", "gn_p")
+        if all(train_transforms.get(key) == 0 for key in extra_probabilities) and train_transforms["rand_eras"]["p"] == 0:
+            # Affine-only checkpoints store just the parameters of the active pipeline.
+            train_transforms = {key: train_transforms[key] for key in ("randaffine", "randaffine_p")}
+
         return {
             "sample_ids": signatures, "batch_size": self.t_dl.batch_size, "drop_last": self.t_dl.drop_last,
             "validation_batch_size": self.v_dl.batch_size, "sampler": type(self.t_dl.sampler).__name__,
             "input_size": self.train_dl.model_input_size,
-            "train_transforms": copy.deepcopy(TRAIN_TRANSFORM_PRESETS[self.train_dl.train_transforms])
+            "train_transforms": copy.deepcopy(train_transforms)
         }
 
     def _runtime(self) -> Dict[str, Any]:

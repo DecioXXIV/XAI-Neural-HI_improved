@@ -10,7 +10,10 @@ from sklearn.metrics import r2_score
 from tqdm import tqdm
 
 from src.models.base_classifiers import BaseClassifier
-from src.utils.explain.ink_based_masking_utils import build_ink_masking_cache, replace_ink_segments_from_cache
+from src.utils.explain.semantic_masking_utils import (
+    build_semantic_masking_cache,
+    mask_semantic_segments_from_cache,
+)
 from src.utils.explain.perturbation_writer import PerturbationWriter
 from src.utils.logger import Logger
 
@@ -19,9 +22,10 @@ logger = Logger(__name__)
 class BaseExplainer(ABC):
     uses_r2_weights = False
 
-    def __init__(self, model: BaseClassifier, segmentation_type: str, batch_size: int, 
+    def __init__(self, dataset: str, model: BaseClassifier, segmentation_type: str, batch_size: int, 
                  mean_: List[float], std_: List[float], device: str | torch.device,
                  random_seed: int | None = None, save_samples: bool = False, save_samples_info: bool = False):
+        self.dataset = dataset
         self.model = model.to(device)
         self.model.eval()
         self.segmentation_type = segmentation_type
@@ -113,18 +117,25 @@ class BaseExplainer(ABC):
     def _prepare_sample_batches(self, crop: np.ndarray, crop_segments: np.ndarray, feature_ids: np.ndarray,
                                 masked_feature_indices: Iterable[np.ndarray], writer: PerturbationWriter) -> Iterator[torch.Tensor]:
         """Generate perturbations and yield batches prepared on the CPU; 0 uses one batch."""
+        black_fill = np.zeros(3, dtype=crop.dtype) if "wob" in self.dataset else None
+        
         if self.segmentation_type == "semantic":
-            masking_cache = build_ink_masking_cache(crop, crop_segments, feature_ids)
+            masking_cache = build_semantic_masking_cache(crop, crop_segments, feature_ids)
+            if black_fill is not None:
+                for segment in masking_cache.values():
+                    segment["replacement_color"] = black_fill
+
         else:
             feature_map = np.searchsorted(feature_ids, crop_segments)
-            replacement_color = np.asarray([255 * value for value in self.mean_], dtype=crop.dtype)
+            if black_fill is not None: replacement_color = black_fill
+            else: replacement_color = np.asarray([255 * value for value in self.mean_], dtype=crop.dtype)
 
         samples = []
         for index, masked_indices in enumerate(masked_feature_indices):
             masked_ids = feature_ids[masked_indices]
             sample = crop.copy()
             if self.segmentation_type == "semantic":
-                replace_ink_segments_from_cache(sample, masked_ids, masking_cache)
+                mask_semantic_segments_from_cache(sample, masked_ids, masking_cache)
             else:
                 disabled = np.zeros(len(feature_ids), dtype=bool)
                 disabled[masked_indices] = True
@@ -178,11 +189,11 @@ class BaseExplainer(ABC):
 class BaseLimeExplainer(BaseExplainer):
     uses_r2_weights = True
 
-    def __init__(self, model: BaseClassifier, segmentation_type: str, batch_size: int, 
+    def __init__(self, dataset: str, model: BaseClassifier, segmentation_type: str, batch_size: int, 
                  mean_: List[float], std_: List[float], device: str | torch.device,
                  num_samples: int, kernel_width: float | None, random_seed: int,
                  save_samples: bool = False, save_samples_info: bool = False):
-        super().__init__(model, segmentation_type, batch_size, mean_, std_, device, random_seed,
+        super().__init__(dataset, model, segmentation_type, batch_size, mean_, std_, device, random_seed,
                          save_samples=save_samples, save_samples_info=save_samples_info)
         self.num_samples, self.kernel_width = num_samples, kernel_width
 

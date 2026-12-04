@@ -12,14 +12,16 @@ class SqPatchesMasker(Masker):
     segmentation_type = "sqpatches"
     incremental = False
 
-    def __init__(self, experiment_id: str, xai_algorithm: str, xai_entry: str, faith_entry: str,
+    def __init__(self, experiment_id: str, dataset: str, xai_algorithm: str, xai_entry: str, faith_entry: str,
                  mask_rates: List[float], patches_color: str, random_seed: int, mean_rgb: List[float], segments_dim: str):
         mean = np.asarray(mean_rgb, dtype=np.float32)
         if mean.shape != (3,) or not np.all(np.isfinite(mean)) or np.any((mean < 0) | (mean > 1)):
             raise ValueError("mean_rgb must contain three finite RGB values in [0, 1].")
-        super().__init__(experiment_id, xai_algorithm, xai_entry, faith_entry, mask_rates, patches_color, random_seed)
+        super().__init__(experiment_id, dataset, xai_algorithm, xai_entry, faith_entry, mask_rates, patches_color, random_seed)
         self.segmentation_entry = f"{self.segmentation_type}_{segments_dim}"
-        self.masking_color = tuple(int(channel) for channel in (mean * 255).astype(np.uint8))
+
+        if self.use_black_fill: self.masking_color = (0, 0, 0)
+        else: self.masking_color = tuple(int(channel) for channel in (mean * 255).astype(np.uint8))
 
     @abstractmethod
     def _select_patches(self, masking_results: pd.DataFrame, candidates: pd.DataFrame, count: int, rng: np.random.Generator) -> pd.DataFrame: pass

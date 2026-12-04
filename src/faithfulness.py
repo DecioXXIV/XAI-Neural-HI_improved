@@ -27,8 +27,9 @@ if __name__ == "__main__":
         XAI_INSTANCES_METADATA = get_xai_instances_metadata(EXPERIMENT_XAI_DIR)
         INSTANCE_PATHS = retrieve_test_instances_for_faithfulness_process(EXPERIMENT_FT_DIR, EXPERIMENT_METADATA, XAI_INSTANCES_METADATA)
         
+        DATASET = EXPERIMENT_METADATA.get("DATASET")
         mean_, std_ = compute_train_rgb_mean_std(EXPERIMENT_FT_DIR, EXPERIMENT_METADATA)
-        masker = get_masker(EXPERIMENT_ID, XAI_ALGORITHM, XAI_ENTRY, FAITHFULNESS_ENTRY, MASK_RULE, mask_rates, PATCHES_COLOR, RANDOM_SEED, mean_, XAI_METADATA)
+        masker = get_masker(EXPERIMENT_ID, DATASET, XAI_ALGORITHM, XAI_ENTRY, FAITHFULNESS_ENTRY, MASK_RULE, mask_rates, PATCHES_COLOR, RANDOM_SEED, mean_, XAI_METADATA)
         masker(INSTANCE_PATHS)
         
         FT_METADATA = get_fine_tuning_metadata(EXPERIMENT_ID)

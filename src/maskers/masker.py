@@ -17,8 +17,9 @@ logger = Logger(__name__)
 class Masker(ABC):
     segmentation_entry: str
 
-    def __init__(self, experiment_id: str, xai_algorithm: str, xai_entry: str, faith_entry: str, mask_rates: List[float], patches_color: str, random_seed: int):
+    def __init__(self, experiment_id: str, dataset: str, xai_algorithm: str, xai_entry: str, faith_entry: str, mask_rates: List[float], patches_color: str, random_seed: int):
         self.experiment_id = experiment_id
+        self.dataset = dataset
         self.xai_algorithm = xai_algorithm
         self.xai_entry = xai_entry
         self.faith_entry = faith_entry
@@ -28,6 +29,8 @@ class Masker(ABC):
         
         self.masking_root = os.path.join(EXPERIMENTS_ROOT, self.experiment_id, "masked_images", self.xai_algorithm, self.xai_entry)
         os.makedirs(self.masking_root, exist_ok=True)
+
+        self.use_black_fill = "wob" in dataset
     
     @abstractmethod
     def mask_instance(self, instance_path: str): pass

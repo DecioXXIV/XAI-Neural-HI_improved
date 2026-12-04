@@ -110,12 +110,13 @@ def setup_explainer(experiment_ft_dir: str, xai_algorithm: str, xai_entry: str, 
                     save_samples: bool=False, save_samples_info: bool=False) -> BaseExplainer:
     """Build an explainer from the XAI parameters and the training RGB statistics."""
     logger.info(f"Setting up the {xai_algorithm} Explainer...")
+    dataset = experiment_metadata.get("DATASET")
     segmentation_type = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"].get("segmentation_type")
     batch_size = xai_metadata[xai_algorithm][xai_entry]["HYPERPARAMETERS"].get("batch_size")
     mean_, std_ = compute_train_rgb_mean_std(experiment_ft_dir, experiment_metadata)
     
     configuration = {
-        "model": model, "segmentation_type": segmentation_type,
+        "dataset": dataset, "model": model, "segmentation_type": segmentation_type,
         "batch_size": batch_size, "mean_": mean_, "std_": std_, "device": device,
         "save_samples": save_samples, "save_samples_info": save_samples_info,
     }

@@ -126,62 +126,57 @@ class TrainDataLoader(BaseDataLoader):
 
     def compose_transform(self) -> v2.Compose:
         config = TRAIN_TRANSFORM_PRESETS[self.train_transforms]
-        fill = tuple(int(m * 255) for m in self.mean)
-        # return v2.Compose([
-        #     v2.ToImage(),
-        #     v2.Resize((self.model_input_size, self.model_input_size), interpolation=v2.InterpolationMode.BILINEAR, antialias=True),
-        #     v2.RandomApply(
-        #         [v2.RandomAffine(**config["randaffine"], interpolation=v2.InterpolationMode.BILINEAR, fill=fill)], p=config["randaffine_p"]
-        #     ),
-        #     v2.RandomApply(
-        #         [v2.ColorJitter(**config["cjitter"])], p=config["cjitter_p"]
-        #     ),
-        #     v2.RandomGrayscale(p=config["gray_p"]),
-        #     v2.RandomApply(
-        #         [v2.GaussianBlur(**config["gaussian_blur"])], p=config["blur_p"]
-        #     ),
-        #     v2.ToDtype(torch.float32, scale=True),
-        #     v2.RandomErasing(**config["rand_eras"], value=self.mean),
-        #     # Noise acts on pixels in [0, 1], before normalization.
-        #     v2.RandomApply(
-        #         [v2.GaussianNoise(**config["gaussian_noise"], clip=True)], p=config["gn_p"]
-        #     ),
-        #     v2.Normalize(mean=self.mean, std=self.std)
-        # ])
-        
+        size = (self.model_input_size, self.model_input_size)
+        interpolation = v2.InterpolationMode.BILINEAR
+
+        affine_options = {
+            "fill": tuple(int(m * 255) for m in self.mean),
+            **config["randaffine"],
+        }
+
+        erasing_options = {"value": self.mean, **config["rand_eras"]}
+        erase_after_noise = erasing_options.pop("after_noise", False)
+        erasing = v2.RandomErasing(**erasing_options)
+        noise = v2.RandomApply(
+            [v2.GaussianNoise(**config["gaussian_noise"], clip=True)],
+            p=config["gn_p"],
+        )
+        pixel_transforms = (
+            [noise, erasing] if erase_after_noise else [erasing, noise]
+        )
+
         return v2.Compose([
             v2.ToImage(),
             v2.ToDtype(torch.uint8, scale=True),
             v2.RandomApply(
-                [v2.RandomAffine(**config["randaffine"], interpolation=v2.InterpolationMode.BILINEAR, fill=fill)], p=config["randaffine_p"]
+                [v2.RandomAffine(**affine_options, interpolation=interpolation)],
+                p=config["randaffine_p"],
             ),
             v2.RandomChoice(
-                [v2.RandomResizedCrop(
-                    size=(self.model_input_size, self.model_input_size),
-                    scale=config["randresizedcrop"]["scale"],
-                    ratio=config["randresizedcrop"]["ratio"],
-                    interpolation=v2.InterpolationMode.BILINEAR,
-                    antialias=True),
-                v2.Resize(
-                    size=(self.model_input_size, self.model_input_size),
-                    interpolation=v2.InterpolationMode.BILINEAR,
-                    antialias=True),
+                [
+                    v2.RandomResizedCrop(
+                        size=size,
+                        scale=config["randresizedcrop"]["scale"],
+                        ratio=config["randresizedcrop"]["ratio"],
+                        interpolation=interpolation,
+                        antialias=True,
+                    ),
+                    v2.Resize(size=size, interpolation=interpolation, antialias=True),
                 ],
-                p=[config["randresizedcrop_p"], 1.0 - config["randresizedcrop_p"]]
+                p=[config["randresizedcrop_p"], 1.0 - config["randresizedcrop_p"]],
             ),
             v2.RandomApply(
-                [v2.ColorJitter(**config["cjitter"])], p=config["cjitter_p"]
+                [v2.ColorJitter(**config["cjitter"])],
+                p=config["cjitter_p"],
             ),
             v2.RandomGrayscale(p=config["gray_p"]),
             v2.RandomApply(
-                [v2.GaussianBlur(**config["gaussian_blur"])], p=config["blur_p"]
+                [v2.GaussianBlur(**config["gaussian_blur"])],
+                p=config["blur_p"],
             ),
             v2.ToDtype(torch.float32, scale=True),
-            v2.RandomErasing(**config["rand_eras"], value=self.mean),
-            v2.RandomApply(
-                [v2.GaussianNoise(**config["gaussian_noise"], clip=True)], p=config["gn_p"]
-            ),
-            v2.Normalize(mean=self.mean, std=self.std)
+            *pixel_transforms,
+            v2.Normalize(mean=self.mean, std=self.std),
         ])
 
     def update_epoch(self, epoch: int):

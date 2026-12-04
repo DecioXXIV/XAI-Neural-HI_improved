@@ -3,14 +3,17 @@ from typing import List, Dict, Tuple
 from abc import abstractmethod
 
 from src.maskers.masker import Masker
-from src.utils.explain.ink_based_masking_utils import build_ink_masking_cache, replace_ink_segments_from_cache
+from src.utils.explain.semantic_masking_utils import (
+    build_semantic_masking_cache,
+    mask_semantic_segments_from_cache,
+)
 
 class SemanticMasker(Masker):
     segmentation_type = "semantic"
 
-    def __init__(self, experiment_id: str, xai_algorithm: str, xai_entry: str, faith_entry: str,
+    def __init__(self, experiment_id: str, dataset: str, xai_algorithm: str, xai_entry: str, faith_entry: str,
         mask_rates: List[float], patches_color: str, random_seed: int, segments_dim: str):
-        super().__init__(experiment_id, xai_algorithm, xai_entry, faith_entry, mask_rates, patches_color, random_seed)
+        super().__init__(experiment_id, dataset, xai_algorithm, xai_entry, faith_entry, mask_rates, patches_color, random_seed)
         self.segmentation_entry = f"{self.segmentation_type}_{segments_dim}"
 
     def _prepare_candidates(self, candidates: List[int], scores: Dict[int, float]) -> List[int]: return candidates
@@ -23,7 +26,13 @@ class SemanticMasker(Masker):
         scores = {int(segment_id): score for segment_id, score in raw_scores.items()}
         scores.pop(0, None)
 
-        masking_cache = build_ink_masking_cache(original, segments, scores)
+        masking_cache = build_semantic_masking_cache(original, segments, scores)
+
+        if self.use_black_fill:
+            black_fill = np.zeros(3, dtype=original.dtype)
+            for segment in masking_cache.values():
+                segment["replacement_color"] = black_fill
+        
         missing_ids = scores.keys() - masking_cache.keys()
         if missing_ids:
             raise ValueError(f"Scores refer to missing segments in '{instance_name}': {sorted(missing_ids)}.")
@@ -41,7 +50,7 @@ class SemanticMasker(Masker):
             selected = self._select_segments(segment_ids, candidates, count, rng)
 
             # Reapply the selected set in ID order when the dilated masks overlap.
-            masked_image = replace_ink_segments_from_cache(original.copy(), selected, masking_cache)
+            masked_image = mask_semantic_segments_from_cache(original.copy(), selected, masking_cache)
             self._save_masked_image(instance_name, rate, masked_image)
             metadata[str(rate)] = {
                 "masked_area_ratio": self._masked_area_ratio(segments.shape, selected, masking_cache),
