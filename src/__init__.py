@@ -4,9 +4,8 @@ METRICS = ["loss", "accuracy", "macrof1", "weightedf1"]
 OPTIMIZERS = ["SGD", "Adam", "AdamW"]
 LR_SCHEDULERS = ["CosineAnnealingLR"]
 FT_MODES = ["frozen", "full"]
-TRAIN_TRANSFORMS = ["v3", "v4"]
+TRAIN_TRANSFORMS = ["v4", "v4_wob"]
 
 EXPLAINERS = ["Occlusion", "Lime", "GLimeBinomial"]
 SEGMENTATIONS = ["sqpatches", "semantic"]
 SQ_PATCHES_BASE_DIMS = (128,)
-INK_SEG_GROUPING_METHODS = ["hull", "dilation"]
